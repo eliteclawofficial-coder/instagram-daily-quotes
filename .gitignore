@@ -1,0 +1,29 @@
+# Generated output files (don't commit daily images)
+output/*.png
+output/*.txt
+
+# Service account credentials (sensitive)
+*service-account*.json
+credentials.json
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# Environment variables
+.env
+.env.local
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log

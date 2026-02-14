@@ -1,0 +1,298 @@
+{
+  "name": "Daily Quote Posts - Elite Systems AI",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 6 * * *"
+            }
+          ]
+        }
+      },
+      "id": "schedule-trigger",
+      "name": "Schedule Trigger - 6am Daily",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        250,
+        300
+      ],
+      "notesInFlow": true,
+      "notes": "Triggers every day at 6:00 AM (Brisbane time)\n\nCron: 0 6 * * *\n\nMake sure your N8N timezone is set to Australia/Brisbane in settings."
+    },
+    {
+      "parameters": {
+        "command": "cd /data/.openclaw/workspace/daily-quotes-system && python3 generate-quote-image.py",
+        "cwd": "/data/.openclaw/workspace/daily-quotes-system"
+      },
+      "id": "generate-quote",
+      "name": "Generate Quote Image",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        450,
+        300
+      ],
+      "notesInFlow": true,
+      "notes": "Runs the Python script to generate:\n1. Quote image (1080x1350px PNG)\n2. Caption text file\n\nOutputs to: daily-quotes-system/output/"
+    },
+    {
+      "parameters": {
+        "filePath": "=/data/.openclaw/workspace/daily-quotes-system/output/quote_{{ $now.format('yyyy-MM-dd') }}.png",
+        "options": {
+          "encoding": "base64"
+        }
+      },
+      "id": "read-image",
+      "name": "Read Quote Image",
+      "type": "n8n-nodes-base.readBinaryFile",
+      "typeVersion": 1,
+      "position": [
+        650,
+        250
+      ],
+      "notesInFlow": true,
+      "notes": "Reads the generated PNG image as base64 for Instagram upload"
+    },
+    {
+      "parameters": {
+        "filePath": "=/data/.openclaw/workspace/daily-quotes-system/output/quote_{{ $now.format('yyyy-MM-dd') }}_caption.txt"
+      },
+      "id": "read-caption",
+      "name": "Read Caption Text",
+      "type": "n8n-nodes-base.readBinaryFile",
+      "typeVersion": 1,
+      "position": [
+        650,
+        400
+      ],
+      "notesInFlow": true,
+      "notes": "Reads the pre-written caption text"
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combinationMode": "mergeByPosition",
+        "options": {}
+      },
+      "id": "merge-data",
+      "name": "Merge Image + Caption",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2.1,
+      "position": [
+        850,
+        300
+      ],
+      "notesInFlow": true,
+      "notes": "Combines the image and caption into one data object for Instagram posting"
+    },
+    {
+      "parameters": {
+        "resource": "post",
+        "operation": "create",
+        "userId": "={{ $env.INSTAGRAM_BUSINESS_ACCOUNT_ID }}",
+        "mediaType": "image",
+        "imageUrl": "={{ $binary.data }}",
+        "caption": "={{ $json.data }}",
+        "additionalFields": {}
+      },
+      "id": "post-to-instagram",
+      "name": "Post to Instagram",
+      "type": "n8n-nodes-base.instagram",
+      "typeVersion": 1,
+      "position": [
+        1050,
+        300
+      ],
+      "notesInFlow": true,
+      "notes": "Posts the quote image + caption to Instagram\n\nREQUIRED ENV VARS:\n- INSTAGRAM_BUSINESS_ACCOUNT_ID\n- INSTAGRAM_ACCESS_TOKEN\n\nOr configure Instagram credentials in N8N settings."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "success-check",
+              "leftValue": "={{ $node[\"Post to Instagram\"].json.success }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "check-success",
+      "name": "Check If Posted Successfully",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1250,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "toEmail": "zac@elitesystems.ai",
+        "subject": "✅ Daily Quote Posted",
+        "emailType": "text",
+        "message": "=Daily quote successfully posted to Instagram!\n\nQuote: {{ $node[\"Generate Quote Image\"].json.quote }}\nTheme: {{ $node[\"Generate Quote Image\"].json.theme }}\nPosted: {{ $now.format('MMMM d, yyyy h:mm a') }}\n\nInstagram: https://instagram.com/elite.systemsai"
+      },
+      "id": "send-success-email",
+      "name": "Send Success Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1450,
+        200
+      ],
+      "notesInFlow": true,
+      "notes": "Sends confirmation email to Zac when post succeeds"
+    },
+    {
+      "parameters": {
+        "toEmail": "zac@elitesystems.ai",
+        "subject": "❌ Daily Quote Failed",
+        "emailType": "text",
+        "message": "=Daily quote posting FAILED!\n\nError: {{ $node[\"Post to Instagram\"].json.error }}\nTime: {{ $now.format('MMMM d, yyyy h:mm a') }}\n\nPlease check the workflow logs."
+      },
+      "id": "send-failure-email",
+      "name": "Send Failure Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1450,
+        400
+      ],
+      "notesInFlow": true,
+      "notes": "Sends alert email to Zac when post fails"
+    }
+  ],
+  "connections": {
+    "Schedule Trigger - 6am Daily": {
+      "main": [
+        [
+          {
+            "node": "Generate Quote Image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Quote Image": {
+      "main": [
+        [
+          {
+            "node": "Read Quote Image",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Read Caption Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Quote Image": {
+      "main": [
+        [
+          {
+            "node": "Merge Image + Caption",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Caption Text": {
+      "main": [
+        [
+          {
+            "node": "Merge Image + Caption",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge Image + Caption": {
+      "main": [
+        [
+          {
+            "node": "Post to Instagram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post to Instagram": {
+      "main": [
+        [
+          {
+            "node": "Check If Posted Successfully",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check If Posted Successfully": {
+      "main": [
+        [
+          {
+            "node": "Send Success Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Failure Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": ""
+  },
+  "staticData": null,
+  "tags": [
+    {
+      "createdAt": "2026-02-14T03:00:00.000Z",
+      "updatedAt": "2026-02-14T03:00:00.000Z",
+      "id": "instagram-automation",
+      "name": "Instagram Automation"
+    },
+    {
+      "createdAt": "2026-02-14T03:00:00.000Z",
+      "updatedAt": "2026-02-14T03:00:00.000Z",
+      "id": "daily-content",
+      "name": "Daily Content"
+    }
+  ],
+  "triggerCount": 1,
+  "updatedAt": "2026-02-14T03:00:00.000Z",
+  "versionId": "1"
+}
